@@ -126,11 +126,11 @@ plugin "beancount_periodic.amortize" "{'generate_until':'today'}"
 
     - macOS / Linux:
       ```bash
-      source venv/bin/activate
+      source .venv/bin/activate
       ```
     - Windows:
       ```bash
-      venv\Scripts\activate
+      .venv\Scripts\activate
       ```
 
 3.  **安装依赖**
