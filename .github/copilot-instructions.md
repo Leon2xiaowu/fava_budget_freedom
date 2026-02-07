@@ -97,8 +97,9 @@ except:
 ### 启动开发服务器
 
 ```bash
-# 设置 PYTHONPATH 以加载本地插件
-PYTHONPATH=. fava example.beancount
+source venv/bin/activate
+
+fava example.beancount
 ```
 
 ### 测试数据

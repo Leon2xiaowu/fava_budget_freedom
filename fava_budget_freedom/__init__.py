@@ -9,6 +9,7 @@ from .utils import get_report_date_range, calculate_year_progress, clean_pattern
 from .budget import BudgetParser
 from .usage import UsageCalculator
 from .calculator import BudgetCalculator
+from .comparison import ComparisonCalculator
 
 print("Loading fava_budget_freedom module...")
 
@@ -38,12 +39,15 @@ class BudgetFreedom(FavaExtensionBase):
         
         # UsageCalculator for report rows needs filtered entries (or we pass filtered entries to method)
         usage_calculator_report = UsageCalculator(entries) # Not strictly needed if we pass entries to method
+        
+        # ComparisonCalculator for period-over-period analysis (uses all entries for historical data)
+        comparison_calculator = ComparisonCalculator(self.ledger, self.ledger.all_entries)
 
         budgets = budget_parser.parse_budget_definitions(report_end)
         
         report_data = self._generate_report_rows(
             budgets, entries, report_start, report_end, time_percent,
-            usage_calculator_report, budget_calculator
+            usage_calculator_report, budget_calculator, comparison_calculator
         )
         
         total_budget_row = None
@@ -89,7 +93,7 @@ class BudgetFreedom(FavaExtensionBase):
             'total_budget_row': total_budget_row
         }
 
-    def _generate_report_rows(self, budgets, entries, report_start, report_end, time_percent, usage_calculator, budget_calculator):
+    def _generate_report_rows(self, budgets, entries, report_start, report_end, time_percent, usage_calculator, budget_calculator, comparison_calculator):
         # Filter budgets to only include those active during the report period
         filtered_budgets = {}
         for pattern, budget_list in budgets.items():
@@ -197,6 +201,11 @@ class BudgetFreedom(FavaExtensionBase):
                             'account': amort_account,
                             'amount': amort_amount
                         })
+            
+            # Calculate period-over-period comparisons (MoM and YoY)
+            comparison_data = comparison_calculator.calculate_comparison(
+                pattern, effective_budget.currency, latest_budget['period'], report_start, report_end
+            )
 
             report_data.append({
                 'pattern': pattern,
@@ -211,7 +220,14 @@ class BudgetFreedom(FavaExtensionBase):
                 'period': latest_budget['period'],
                 'rollover': rollover,
                 'is_rollover': latest_budget['rollover'],
-                'amortization_items': amortization_items
+                'amortization_items': amortization_items,
+                'current_actual': comparison_data['current_actual'],
+                'current_ytd': comparison_data['current_ytd'],
+                'prev_actual': comparison_data['prev_actual'],
+                'yoy_actual': comparison_data['yoy_actual'],
+                'prev_change': comparison_data['prev_change'],
+                'yoy_change': comparison_data['yoy_change'],
+                'is_new_budget': comparison_data['is_new_budget']
             })
         return report_data
 

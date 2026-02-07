@@ -52,6 +52,8 @@
         <th class="num">Budget</th>
         <th class="num">Actual</th>
         <th class="num">Usage</th>
+        <th class="num" title="Month-over-Month (Previous Period). For yearly budgets: compares same progress with previous year">MoM</th>
+        <th class="num" title="Year-over-Year">YoY</th>
         <th>Progress</th>
       </tr>
     </thead>
@@ -64,6 +66,22 @@
         <td class="num">{{ "%.2f"|format(row.budget.number) }} {{ row.budget.currency }}</td>
         <td class="num">{{ "%.2f"|format(row.actual.number) }} {{ row.actual.currency }}</td>
         <td class="num">{{ "%.2f"|format(row.percent) }}%</td>
+        <td class="num" data-sort-value="{{ row.prev_change if row.prev_change is not none else '' }}">
+          {% if row.is_new_budget %}
+            <span style="color: gray; font-style: italic;">New Budget</span>
+          {% elif row.prev_change is not none %}
+            <span style="color: {% if row.prev_change > 0 %}red{% elif row.prev_change < 0 %}green{% else %}gray{% endif %}" title="Current: {{ "%.2f"|format(row.current_actual.number) }} {{ row.current_actual.currency }} | Previous: {{ "%.2f"|format(row.prev_actual.number) }} {{ row.prev_actual.currency }}">{% if row.prev_change > 0 %}+{% endif %}{{ "%.1f"|format(row.prev_change) }}%</span>
+          {% else %}
+            N/A
+          {% endif %}
+        </td>
+        <td class="num" data-sort-value="{{ row.yoy_change if row.yoy_change is not none else '' }}">
+          {% if row.yoy_change is not none %}
+            <span style="color: {% if row.yoy_change > 0 %}red{% elif row.yoy_change < 0 %}green{% else %}gray{% endif %}" title="Current YTD: {{ "%.2f"|format(row.current_ytd.number) }} {{ row.current_ytd.currency }} | Year ago YTD: {{ "%.2f"|format(row.yoy_actual.number) }} {{ row.yoy_actual.currency }}">{% if row.yoy_change > 0 %}+{% endif %}{{ "%.1f"|format(row.yoy_change) }}%</span>
+          {% else %}
+            N/A
+          {% endif %}
+        </td>
         <td>
           <div style="width: 200px; background-color: var(--gray); height: 10px; border-radius: 5px; overflow: hidden; position: relative;" {% if row.time_percent is not none %}title="Ideal: {{ "%.2f"|format(row.time_percent) }}%"{% endif %}>
             <div style="width: {{ [[row.percent, 0]|max, 100]|min }}%; background-color: {% if row.time_percent is not none %}{% if row.percent <= row.time_percent %}#5cb85c{% elif row.percent <= row.time_percent + 10 %}#f0ad4e{% else %}#d9534f{% endif %}{% else %}{% if row.percent > 100 %}#d9534f{% else %}#5cb85c{% endif %}{% endif %}; height: 100%;"></div>
@@ -81,7 +99,7 @@
         </td>
         <td colspan="3" style="color: var(--text-color-lighter);">amortize</td>
         <td class="num" style="color: var(--text-color-lighter);">{{ "%.2f"|format(item.amount.number) }} {{ item.amount.currency }}</td>
-        <td colspan="2"></td>
+        <td colspan="4"></td>
       </tr>
         {% endfor %}
       {% endif %}
