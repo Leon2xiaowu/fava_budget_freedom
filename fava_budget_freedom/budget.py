@@ -14,7 +14,7 @@ class BudgetParser:
         Parse custom 'budget' directives from entries up to end_date.
         
         Args:
-            end_date: The cutoff date for budget definitions.
+            end_date: The exclusive cutoff date for budget definitions.
             
         Returns:
             A dictionary mapping patterns to a list of budget definitions sorted by date.
@@ -27,6 +27,8 @@ class BudgetParser:
 
                 if len(entry.values) >= 3:
                     pattern = str(entry.values[0].value)
+                    if pattern == "#":
+                        continue
                     period = str(entry.values[1].value)
                     amount_val = entry.values[2].value
                     

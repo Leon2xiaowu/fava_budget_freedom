@@ -24,22 +24,19 @@ class BudgetFreedom(FavaExtensionBase):
 
     def generate_budget_report(self):
         """
-        Parses custom 'budget' directives and calculates actual usage based on wildcards.
+        Parse budget directives and report account and tag usage.
         """
         entries, date_range = self._get_context()
         report_start, report_end = get_report_date_range(date_range)
         time_percent = calculate_year_progress(date_range)
         
-        # Initialize helpers
+        expense_account = self.ledger.options["name_expenses"]
         budget_parser = BudgetParser(self.ledger.all_entries)
-        # UsageCalculator for rollover needs all entries
-        usage_calculator_all = UsageCalculator(self.ledger.all_entries)
+        usage_calculator_all = UsageCalculator(self.ledger.all_entries, expense_account)
         budget_calculator = BudgetCalculator(usage_calculator_all)
-        
-        # UsageCalculator for report rows needs filtered entries (or we pass filtered entries to method)
-        usage_calculator_report = UsageCalculator(entries) # Not strictly needed if we pass entries to method
+        usage_calculator_report = UsageCalculator(entries, expense_account)
 
-        budgets = budget_parser.parse_budget_definitions(report_end)
+        budgets = budget_parser.parse_budget_definitions(report_end + timedelta(days=1))
         
         report_data = self._generate_report_rows(
             budgets, entries, report_start, report_end, time_percent,
@@ -48,14 +45,17 @@ class BudgetFreedom(FavaExtensionBase):
         
         total_budget_row = None
         final_report_data = []
+        tag_budget_rows = []
         
         for row in report_data:
-            if row['pattern'] == "Expenses:*":
+            if row['pattern'].startswith("#"):
+                tag_budget_rows.append(row)
+            elif row['pattern'] == "Expenses:*":
                 total_budget_row = row
             else:
                 final_report_data.append(row)
         
-        # If no Expenses:* pattern found, calculate total from all configured budgets
+        # If no Expenses:* pattern exists, summarize the configured account budgets.
         if total_budget_row is None and final_report_data:
             # Determine currency from first row
             first_row = final_report_data[0]
@@ -84,6 +84,7 @@ class BudgetFreedom(FavaExtensionBase):
             
         return {
             'report_data': final_report_data,
+            'tag_budget_rows': tag_budget_rows,
             'range_start': report_start,
             'range_end': report_end,
             'total_budget_row': total_budget_row
@@ -106,7 +107,7 @@ class BudgetFreedom(FavaExtensionBase):
             
             filtered_budgets[pattern] = budget_list
         
-        # Pre-calculate usages to ensure each transaction counts only towards the most specific budget
+        # Attribute each posting to the most specific account budget and all matching tag budgets.
         usage_map = usage_calculator.calculate_all_usages(entries, filtered_budgets, report_start, report_end)
         
         # Calculate amortization details for sub-items
@@ -125,14 +126,18 @@ class BudgetFreedom(FavaExtensionBase):
             effective_budgets[pattern] = eff_budget
             rollovers[pattern] = rollover
 
-        # Second pass: Adjust budgets by subtracting direct children budgets
-        adjusted_budgets = {}
-        for parent_pattern, parent_budget in effective_budgets.items():
+        # Subtract direct children within the account budget hierarchy.
+        account_budgets = {
+            pattern: budget for pattern, budget in effective_budgets.items()
+            if not pattern.startswith("#")
+        }
+        adjusted_budgets = effective_budgets.copy()
+        for parent_pattern, parent_budget in account_budgets.items():
             subtracted_amount = Decimal(0)
             
             # Find all subsets
             candidates = []
-            for child_pattern, child_budget in effective_budgets.items():
+            for child_pattern, child_budget in account_budgets.items():
                 if parent_pattern == child_pattern:
                     continue
                 if child_budget.currency != parent_budget.currency:
@@ -161,6 +166,7 @@ class BudgetFreedom(FavaExtensionBase):
 
         report_data = []
         for pattern in filtered_budgets:
+            is_tag_budget = pattern.startswith("#")
             latest_budget = latest_budgets[pattern]
             effective_budget = adjusted_budgets[pattern]
             gross_budget = effective_budgets[pattern]
@@ -175,17 +181,19 @@ class BudgetFreedom(FavaExtensionBase):
             if effective_budget.number != 0:
                 percent = (actual_val / effective_budget.number) * 100
             
-            # Calculate total actual usage for gross percent (including children)
-            total_actual = usage_calculator.calculate_usage_for_period(
-                report_start, report_end + timedelta(days=1), pattern, gross_budget.currency
-            )
+            total_actual = actual_amount
+            if not is_tag_budget:
+                # Gross account usage includes the postings assigned to child budgets.
+                total_actual = usage_calculator.calculate_usage_for_period(
+                    report_start, report_end + timedelta(days=1), pattern, gross_budget.currency
+                )
             total_actual_val = total_actual.number if total_actual.number is not None else Decimal(0)
 
             gross_percent = 0
             if gross_budget.number != 0:
                 gross_percent = (total_actual_val / gross_budget.number) * 100
             
-            account_name = clean_pattern_for_link(pattern)
+            account_name = None if is_tag_budget else clean_pattern_for_link(pattern)
             
             # Get amortization sub-items for this pattern
             amortization_items = []

@@ -6,7 +6,7 @@ Fava Budget Freedom 是一个 [Fava](https://beancount.github.io/fava/) 的扩�
 
 ## 主要特性
 
-- **灵活的预算定义**：使用自定义指令定义预算，支持通配符（如 `Expenses:Food:*`）。
+- **灵活的预算定义**：支持按账户模式（如 `Expenses:Food:*`）或交易标签（如 `#trip`）定义预算。
 - **多种周期支持**：支持 `monthly`（月度）、`weekly`（周度）、`quarterly`（季度）和 `yearly`（年度）预算。
 - **预算滚存 (Rollover)**：支持月度预算的滚存功能，上月未用完的额度自动累积到下月，超支则扣减下月额度。
 - **折旧分摊支持**：智能处理 `beancount_periodic.amortize` 插件生成的分摊交易，一次性支出计入预算，分摊交易自动忽略，并以子项目形式展示折旧明细。
@@ -51,10 +51,10 @@ pip install .
 **语法：**
 
 ```beancount
-YYYY-MM-DD custom "budget" "AccountPattern" "Period" "Amount Currency" ["rollover"]
+YYYY-MM-DD custom "budget" "Selector" "Period" "Amount Currency" ["rollover"]
 ```
 
-- **AccountPattern**: 账户名称或通配符模式（例如 `Expenses:Food` 或 `Expenses:Food:*`）。
+- **Selector**：账户名称、账户通配符模式，或带 `#` 并加双引号的标签（例如 `"#trip"`）。
 - **Period**: 预算周期，可选值：`monthly`, `weekly`, `quarterly`, `yearly`。
 - **Amount Currency**: 预算金额和货币（例如 `2000 CNY`）。
 - **rollover**: (可选) 仅适用于 `monthly`，开启后支持预算累积。
@@ -71,6 +71,20 @@ YYYY-MM-DD custom "budget" "AccountPattern" "Period" "Amount Currency" ["rollove
 ; 年度旅行预算 2500 EUR
 2025-01-01 custom "budget" "Expenses:Holiday" "yearly" 2500.00 EUR
 ```
+
+#### 标签预算
+
+用同一个交易标签把跨账户的支出计入同一笔预算，例如一次旅行的餐饮、交通和住宿。
+
+```beancount
+2026-01-01 custom "budget" "#trip" "yearly" 3000 USD
+
+2026-06-05 * "Hotel" #trip
+  Expenses:Travel:Hotel   250 USD
+  Assets:Cash            -250 USD
+```
+
+标签按完整名称匹配。预算只累计同币种的支出分录，记在支出账户的退款会冲减使用额。一条分录可以同时计入账户预算和多个标签预算，因此标签会显示在独立的 **Tag Budgets** 区域，顶部总览汇总账户预算。月度标签预算同样支持 `"rollover"`，并计入分摊前的一次性支出。
 
 ### 4. 折旧分摊支持
 

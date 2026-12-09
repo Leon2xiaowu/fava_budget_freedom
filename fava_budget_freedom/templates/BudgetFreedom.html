@@ -5,7 +5,6 @@
 
 <div class="content">
   {% set report = extension.generate_budget_report() %}
-  {% set report_data = report.report_data %}
   
   {% if report.range_start %}
   <div style="margin-bottom: 1em; color: #666;">
@@ -39,14 +38,20 @@
   </div>
   {% endif %}
 
-  {% if not report_data %}
-  <p>No budget definitions found. Add <code>custom "budget" "Pattern" "Amount Currency" "Period"</code> to your beancount file.</p>
-  <p>Example: <code>2025-01-01 custom "budget" "Expenses:Food:*" "2000 CNY" "monthly"</code></p>
-  {% else %}
+  {% if not report.total_budget_row and not report.tag_budget_rows %}
+  <p>No budget definitions found. Add a budget to your Beancount file, for example <code>2026-01-01 custom "budget" "#trip" "yearly" 3000 USD</code>.</p>
+  {% endif %}
+
+  {% for is_tag, rows in [(false, report.report_data), (true, report.tag_budget_rows)] if rows %}
+  {% if is_tag %}
+  <h2>Tag Budgets</h2>
+  {% elif report.tag_budget_rows %}
+  <h2>Account Budgets</h2>
+  {% endif %}
   <table class="sortable">
     <thead>
       <tr>
-        <th>Account Pattern</th>
+        <th>{{ "Tag" if is_tag else "Account Pattern" }}</th>
         <th>Period</th>
         <th>Rollover</th>
         <th class="num">Budget</th>
@@ -56,9 +61,15 @@
       </tr>
     </thead>
     <tbody>
-      {% for row in report_data %}
+      {% for row in rows %}
       <tr>
-        <td><a href="{{ url_for('account', name=row.account_name) }}" onclick="window.open(this.href); return false;">{{ row.pattern }}</a></td>
+        <td>
+          {% if is_tag %}
+          {{ row.pattern }}
+          {% else %}
+          <a href="{{ url_for('account', name=row.account_name) }}" onclick="window.open(this.href); return false;">{{ row.pattern }}</a>
+          {% endif %}
+        </td>
         <td>{{ row.period }}</td>
         <td style="text-align: center;">{% if row.is_rollover %}Yes{% else %}No{% endif %}</td>
         <td class="num">{{ "%.2f"|format(row.budget.number) }} {{ row.budget.currency }}</td>
@@ -88,6 +99,6 @@
       {% endfor %}
     </tbody>
   </table>
-  {% endif %}
+  {% endfor %}
 </div>
 {% endblock %}
